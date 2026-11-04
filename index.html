@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="An interactive, end-to-end architecture map of the BALENSIA React frontend."
+    />
+    <meta name="theme-color" content="#07111f" />
+    <title>BALENSIA Frontend Architecture</title>
+    <link rel="stylesheet" href="./assets/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+
+    <div class="ambient ambient-one" aria-hidden="true"></div>
+    <div class="ambient ambient-two" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="BALENSIA architecture home">
+        <img class="brand-mark" src="./assets/logo-dark.png" alt="BALENSIA logo" width="38" height="38" />
+        <span>
+          <strong>BALENSIA</strong>
+          <small>Frontend system map</small>
+        </span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <a href="#architecture">Architecture</a>
+        <a href="#modules">Modules</a>
+        <a href="#workflows">Workflows</a>
+        <a href="#consistency">Data consistency</a>
+        <a href="#boundaries">Boundaries</a>
+      </nav>
+
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch theme">
+        <span class="theme-icon" aria-hidden="true">◐</span>
+        <span class="theme-label">Theme</span>
+      </button>
+    </header>
+
+    <main id="main-content">
+      <section class="hero shell" id="top">
+        <div class="hero-copy">
+          <div class="eyebrow"><span></span> React client · architecture explorer</div>
+          <h1>The complete BALENSIA frontend, made visible.</h1>
+          <p class="hero-lede">
+            Follow a user from the splash screen and an in-memory session through routed pages,
+            TanStack Query, and the API layer into the backend, ML suggestions, receipts, imports,
+            exports, the SIA assistant, and push—then see which caches each mutation refreshes
+            and where the real gaps are.
+          </p>
+
+          <div class="hero-actions">
+            <a class="button primary" href="#architecture">Explore the system</a>
+            <a class="button secondary" href="#workflows">Trace a workflow</a>
+          </div>
+
+          <ul class="tech-list" aria-label="Core frontend technologies">
+            <li>React 19</li>
+            <li>React Router 7</li>
+            <li>TanStack Query 5</li>
+            <li>Axios</li>
+            <li>Recharts 3</li>
+            <li>Framer Motion</li>
+            <li>Firebase 12</li>
+            <li>Capacitor 8</li>
+          </ul>
+        </div>
+
+        <div class="hero-map" aria-label="Simplified request and response loop">
+          <div class="map-orbit orbit-one" aria-hidden="true"></div>
+          <div class="map-orbit orbit-two" aria-hidden="true"></div>
+          <div class="hero-node hero-node-main">
+            <span class="node-kicker">Frontend</span>
+            <strong>React UI</strong>
+            <small>Intent → interface</small>
+          </div>
+          <div class="hero-node hero-node-query">
+            <span class="node-dot violet"></span>
+            <strong>Server state</strong>
+            <small>TanStack Query · 5 min fresh</small>
+          </div>
+          <div class="hero-node hero-node-service">
+            <span class="node-dot cyan"></span>
+            <strong>Backend & services</strong>
+            <small>Express · ML · OCR · push</small>
+          </div>
+          <div class="hero-node hero-node-result">
+            <span class="node-dot green"></span>
+            <strong>Fresh state</strong>
+            <small>Invalidate → render</small>
+          </div>
+          <span class="orbit-label request-label">request</span>
+          <span class="orbit-label response-label">response</span>
+        </div>
+      </section>
+
+      <section class="section shell" id="architecture">
+        <div class="section-heading">
+          <div>
+            <span class="section-index">01 / System overview</span>
+            <h2>One user action crosses five clear layers</h2>
+          </div>
+          <p>
+            The frontend stays maintainable because screens, server-state logic, transport,
+            backend processing, and response handling each have a distinct responsibility—and
+            each layer's real edge cases are written down below.
+          </p>
+        </div>
+
+        <div class="architecture-board">
+          <div class="board-topline">
+            <span class="live-pill"><span></span> Browser runtime</span>
+            <span class="board-note">15 routes · 18 API modules · 28 query + 38 mutation hooks · 85 test suites · 5-minute cache</span>
+          </div>
+
+          <div class="architecture-flow" aria-label="Five-layer frontend architecture">
+            <article class="layer-card layer-ui">
+              <div class="layer-number">01</div>
+              <span class="layer-type">Interface</span>
+              <h3>Pages & components</h3>
+              <p>LandingPage routes 15 pages inside one Suspense boundary. Shared primitives give data screens loading, error, and empty states.</p>
+              <div class="mini-tags">
+                <span>Routes</span><span>Forms</span><span>Modals</span>
+              </div>
+            </article>
+
+            <div class="flow-arrow" aria-hidden="true"><span>intent</span></div>
+
+            <article class="layer-card layer-state">
+              <div class="layer-number">02</div>
+              <span class="layer-type">Orchestration</span>
+              <h3>Hooks & server state</h3>
+              <p>One QueryClient behind 28 query and 37 mutation hooks. Mutations decide which key families go stale; contexts carry insights and the SIA launcher.</p>
+              <div class="mini-tags">
+                <span>Queries</span><span>Mutations</span><span>Contexts</span>
+              </div>
+            </article>
+
+            <div class="flow-arrow" aria-hidden="true"><span>call</span></div>
+
+            <article class="layer-card layer-api">
+              <div class="layer-number">03</div>
+              <span class="layer-type">Communication</span>
+              <h3>API boundary</h3>
+              <p>Eighteen endpoint modules share one Axios instance that attaches the in-memory Bearer token and refreshes once on 401. Auth, keep-alive, and ML prediction use raw fetch.</p>
+              <div class="mini-tags">
+                <span>Axios</span><span>fetch</span><span>Bearer</span>
+              </div>
+            </article>
+
+            <div class="flow-arrow" aria-hidden="true"><span>proxy</span></div>
+
+            <article class="layer-card layer-services">
+              <div class="layer-number">04</div>
+              <span class="layer-type">Beyond the browser</span>
+              <h3>Vercel proxy & backend</h3>
+              <p>In production /backend/* is rewritten to the Render backend, so cookies stay first-party. Express persists data and reaches the ML, OCR, SIA, and push services.</p>
+              <div class="mini-tags">
+                <span>Vercel</span><span>Express</span><span>ML</span><span>OCR</span><span>Push</span>
+              </div>
+            </article>
+
+            <div class="flow-arrow return-arrow" aria-hidden="true"><span>result</span></div>
+
+            <article class="layer-card layer-response">
+              <div class="layer-number">05</div>
+              <span class="layer-type">Response cycle</span>
+              <h3>Cache → fresh UI</h3>
+              <p>Responses mark key families stale or write the cache directly; active screens refetch and render. The recurring toggle is optimistic with rollback.</p>
+              <div class="mini-tags">
+                <span>Invalidate</span><span>setQueryData</span><span>Optimistic</span>
+              </div>
+            </article>
+          </div>
+
+          <div class="return-rail" aria-hidden="true">
+            <span class="rail-dot"></span>
+            <span class="rail-line"></span>
+            <span>Updated financial state returns to the interface</span>
+          </div>
+        </div>
+
+        <div class="clarity-strip">
+          <span class="clarity-icon" aria-hidden="true">i</span>
+          <p>
+            <strong>Core idea:</strong> React presents the experience, TanStack Query owns
+            server-state coordination, and the backend performs persistence and the financial
+            analytics. The browser adds only a deterministic rules engine for readable
+            observations; SIA answers on the server. The access token lives in memory, so every
+            reload begins with a cookie-based session restore.
+          </p>
+        </div>
+      </section>
+
+      <section class="section shell" id="modules">
+        <div class="section-heading">
+          <div>
+            <span class="section-index">02 / Module explorer</span>
+            <h2>Inspect one responsibility at a time</h2>
+          </div>
+          <p>
+            Select a module to see what it owns, the path it follows, and the architectural
+            detail that matters most.
+          </p>
+        </div>
+
+        <div class="explorer">
+          <div class="module-list" id="module-list" role="tablist" aria-label="Frontend modules"></div>
+
+          <article
+            class="module-panel"
+            id="module-panel"
+            role="tabpanel"
+            aria-live="polite"
+          >
+            <div class="panel-heading">
+              <div>
+                <span class="panel-kicker" id="module-kicker">Module</span>
+                <h3 id="module-title"></h3>
+              </div>
+              <span class="ownership-badge" id="module-owner"></span>
+            </div>
+            <p class="panel-purpose" id="module-purpose"></p>
+            <div class="module-flow" id="module-flow" aria-label="Selected module flow"></div>
+            <div class="detail-callout">
+              <span>Why it matters</span>
+              <p id="module-detail"></p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section shell" id="workflows">
+        <div class="section-heading">
+          <div>
+            <span class="section-index">03 / End-to-end workflows</span>
+            <h2>Trace the system step by step</h2>
+          </div>
+          <p>
+            Each trace follows the real hooks, API calls, interceptors, and cache rules found in
+            the repository at the audited commit—including the places where a flow falls short.
+          </p>
+        </div>
+
+        <div class="workflow-browser">
+          <div class="workflow-selector">
+            <label for="workflow-select">Choose a workflow</label>
+            <select id="workflow-select"></select>
+            <div class="workflow-category" id="workflow-category"></div>
+          </div>
+
+          <article class="workflow-panel" aria-live="polite">
+            <div class="workflow-heading">
+              <div>
+                <span class="panel-kicker">Active trace</span>
+                <h3 id="workflow-title"></h3>
+                <p id="workflow-purpose"></p>
+              </div>
+              <div class="step-counter">
+                <span id="step-count">0</span>
+                <small>steps</small>
+              </div>
+            </div>
+            <ol class="workflow-steps" id="workflow-steps"></ol>
+          </article>
+        </div>
+      </section>
+
+      <section class="section shell" id="consistency">
+        <div class="section-heading">
+          <div>
+            <span class="section-index">04 / Data consistency</span>
+            <h2>One mutation can affect several screens</h2>
+          </div>
+          <p>
+            Cache invalidation is the connection between a successful write and a trustworthy
+            dashboard. These are the dependency rules encoded by the mutation hooks—and the one
+            commit path where they stop short.
+          </p>
+        </div>
+
+        <div class="consistency-layout">
+          <div class="mutation-map">
+            <div class="mutation-row">
+              <div class="mutation-source expense-source">
+                <span>Mutation</span>
+                <strong>Expense add · edit · delete</strong>
+              </div>
+              <div class="mutation-line" aria-hidden="true"></div>
+              <div class="cache-targets">
+                <span>Expenses</span><span>Budgets</span><span>Reports</span><span>Charts</span><span>Paged rows pruned first (delete)</span>
+              </div>
+            </div>
+            <div class="mutation-row">
+              <div class="mutation-source income-source">
+                <span>Mutation</span>
+                <strong>Income add · edit · delete</strong>
+              </div>
+              <div class="mutation-line" aria-hidden="true"></div>
+              <div class="cache-targets">
+                <span>Income</span><span>Reports</span><span>Paged rows pruned first (delete)</span>
+              </div>
+            </div>
+            <div class="mutation-row">
+              <div class="mutation-source budget-source">
+                <span>Mutation</span>
+                <strong>Total budget create · update</strong>
+              </div>
+              <div class="mutation-line" aria-hidden="true"></div>
+              <div class="cache-targets">
+                <span>Budgets</span><span>Reports</span><span>Charts</span>
+              </div>
+            </div>
+            <div class="mutation-row">
+              <div class="mutation-source settings-source">
+                <span>Mutation</span>
+                <strong>Category budget save · delete</strong>
+              </div>
+              <div class="mutation-line" aria-hidden="true"></div>
+              <div class="cache-targets">
+                <span>Month written from response</span><span>Month invalidated on error</span><span>Also under budgets</span>
+              </div>
+            </div>
+            <div class="mutation-row">
+              <div class="mutation-source recurring-source">
+                <span>Mutation</span>
+                <strong>Recurring toggle on an expense</strong>
+              </div>
+              <div class="mutation-line" aria-hidden="true"></div>
+              <div class="cache-targets">
+                <span>Optimistic + rollback</span><span>Expenses</span><span>Recurring</span><span>Not budgets, reports, charts</span>
+              </div>
+            </div>
+            <div class="mutation-row">
+              <div class="mutation-source recurring-source">
+                <span>Mutation</span>
+                <strong>Recurring pause · resume · end · edit · skip</strong>
+              </div>
+              <div class="mutation-line" aria-hidden="true"></div>
+              <div class="cache-targets">
+                <span>Recurring</span><span>scheduleVersion check first</span>
+              </div>
+            </div>
+            <div class="mutation-row">
+              <div class="mutation-source receipt-source">
+                <span>Mutation</span>
+                <strong>Receipt smart link · unlink · review · duplicate decision · delete</strong>
+              </div>
+              <div class="mutation-line" aria-hidden="true"></div>
+              <div class="cache-targets">
+                <span>Receipt detail</span><span>Receipt lists</span><span>Duplicates (decision audit)</span><span>Smart match (60d search)</span>
+              </div>
+            </div>
+            <div class="mutation-row">
+              <div class="mutation-source export-source">
+                <span>Mutation</span>
+                <strong>Export create · on-demand delete</strong>
+              </div>
+              <div class="mutation-line" aria-hidden="true"></div>
+              <div class="cache-targets">
+                <span>Exports list (3s poll)</span><span>Authenticated Axios blob</span><span>Persistent ExportRequest</span>
+              </div>
+            </div>
+            <div class="mutation-row">
+              <div class="mutation-source gap-source">
+                <span>Mutation</span>
+                <strong>Import commit</strong>
+              </div>
+              <div class="mutation-line gap-line" aria-hidden="true"></div>
+              <div class="cache-targets">
+                <span>Import session</span><span>Import list</span><span class="gap-chip">Expenses not invalidated</span><span class="gap-chip">Budgets not invalidated</span><span class="gap-chip">Reports not invalidated</span><span class="gap-chip">Charts not invalidated</span>
+              </div>
+            </div>
+            <div class="mutation-row">
+              <div class="mutation-source settings-source">
+                <span>Mutation</span>
+                <strong>Rules · preferences · SIA history</strong>
+              </div>
+              <div class="mutation-line" aria-hidden="true"></div>
+              <div class="cache-targets">
+                <span>Merchant rules</span><span>Notification prefs</span><span>AI summary opt-in</span><span>SIA preference</span><span>SIA sessions</span>
+              </div>
+            </div>
+            <div class="mutation-row">
+              <div class="mutation-source bill-source">
+                <span>Utility</span>
+                <strong>Bill upload · Quick Add · export file</strong>
+              </div>
+              <div class="mutation-line muted-line" aria-hidden="true"></div>
+              <div class="cache-targets muted-targets">
+                <span>No cache writes</span><span>Prefill the form</span><span>Download a blob</span>
+              </div>
+            </div>
+          </div>
+
+          <aside class="query-card">
+            <span class="panel-kicker">Query identity</span>
+            <h3>The cache key is the data address</h3>
+            <code>["expenses", "list", filters]</code>
+            <code>["budgets", "category", "2026-10"]</code>
+            <code>["income", "summary", period]</code>
+            <code>["charts", "bar", filters]</code>
+            <p>
+              Different filters get separate entries, and a mutation invalidates a whole family
+              by its prefix. The category-budget key nests under ["budgets"], which is why
+              expense and total-budget writes refresh it too.
+            </p>
+            <dl>
+              <div><dt>Fresh for</dt><dd>5 minutes</dd></div>
+              <div><dt>Retained for</dt><dd>30 minutes</dd></div>
+              <div><dt>Query retries</dt><dd>1</dd></div>
+              <div><dt>Mutation retries</dt><dd>0</dd></div>
+              <div><dt>Refetch on focus</dt><dd>Off</dd></div>
+              <div><dt>Export poll</dt><dd>3 s while pending</dd></div>
+            </dl>
+          </aside>
+        </div>
+      </section>
+
+      <section class="section shell">
+        <div class="section-heading compact-heading">
+          <div>
+            <span class="section-index">05 / Communication paths</span>
+            <h2>Three request paths, different guarantees</h2>
+          </div>
+        </div>
+
+        <div class="path-comparison">
+          <article class="path-card">
+            <div class="path-card-heading">
+              <span class="path-icon axios-icon" aria-hidden="true">A</span>
+              <div><span>Default path</span><h3>Shared Axios client</h3></div>
+            </div>
+            <p>Every data feature goes through one instance: 18 endpoint modules, with Axios imported in a single file.</p>
+            <ul>
+              <li>Attaches the in-memory Bearer token and sends cookies</li>
+              <li>A 401 refreshes once and replays the request; if that fails the app forces re-authentication</li>
+              <li>429 and 409 raise a shared toast; only the category-budget save opts out of the 409 toast</li>
+            </ul>
+          </article>
+
+          <article class="path-card">
+            <div class="path-card-heading">
+              <span class="path-icon fetch-icon" aria-hidden="true">F</span>
+              <div><span>Exception path</span><h3>Direct fetch calls</h3></div>
+            </div>
+            <p>Twelve calls in eight files: login, sign-up, OTP, forgot and reset password, the /ping keep-alive, session refresh and logout, and the ML category prediction.</p>
+            <ul>
+              <li>No interceptor: no refresh-and-retry and no shared toasts</li>
+              <li>The ML call attaches the Bearer token by hand and is cancelled on each keystroke</li>
+              <li>A 401 on the ML call goes straight to forceReauth(), which drops the form</li>
+            </ul>
+          </article>
+
+          <article class="path-card">
+            <div class="path-card-heading">
+              <span class="path-icon axios-icon" aria-hidden="true">B</span>
+              <div><span>Outside the client</span><h3>Browser-native traffic</h3></div>
+            </div>
+            <p>Some traffic never touches either client, and it follows the browser's rules instead.</p>
+            <ul>
+              <li>Ready exports download on-demand via authenticated Axios (ephemeral Blob URL), avoiding unauthenticated anchor links</li>
+              <li>Firebase's SDK talks to Google hosts directly, as the CSP connect-src allows</li>
+              <li>Forced re-authentication ends in a full navigation, window.location.replace('/')</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section class="section shell" id="boundaries">
+        <div class="section-heading">
+          <div>
+            <span class="section-index">06 / Honest boundaries</span>
+            <h2>What this frontend does—and where its limits are</h2>
+          </div>
+          <p>
+            These distinctions keep the architecture explanation technically accurate and make
+            the next engineering priorities visible. Every limit below was confirmed in the code,
+            and several were reproduced by running it.
+          </p>
+        </div>
+
+        <!-- Category 1: Guaranteed Capabilities -->
+        <div class="boundary-category">
+          <div class="boundary-category-header">
+            <div class="boundary-category-title">
+              <span class="boundary-accent-line" style="background: var(--green);" aria-hidden="true"></span>
+              <h3>Guaranteed Capabilities</h3>
+            </div>
+            <p class="boundary-category-desc">Core architectural promises upheld across sessions, state synchronization, security headers, and bundle performance.</p>
+          </div>
+
+          <div class="boundary-grid">
+            <article>
+              <span class="boundary-state true-state">It does</span>
+              <h3>Keep the access token out of storage</h3>
+              <p>The token lives in a module variable and is rebuilt on every load from an HttpOnly refresh cookie plus a CSRF header. localStorage holds only the theme and a push-privacy flag, and sessionStorage is unused.</p>
+            </article>
+            <article>
+              <span class="boundary-state true-state">It does</span>
+              <h3>Let mutations own cache freshness</h3>
+              <p>Each mutation hook invalidates the key families its write can change. A few paths prune paged caches, write a response straight into the cache, or update optimistically with rollback.</p>
+            </article>
+            <article>
+              <span class="boundary-state true-state">It does</span>
+              <h3>Render server-computed numbers</h3>
+              <p>Category budgets, reports, forecasts, and summaries arrive computed by the backend, and formatMoney prefers integer minor units when the API provides them. The browser's own statistics are limited to the rules engine.</p>
+            </article>
+            <article>
+              <span class="boundary-state true-state">It does</span>
+              <h3>Give data screens complete states</h3>
+              <p>The query-state inventory marks all 14 screens it lists as covering loading, error with retry, and empty. Later screens such as receipts, import, export, recurring, and category budgets mostly follow the same shared QueryState pattern, though that inventory does not list them.</p>
+            </article>
+            <article>
+              <span class="boundary-state true-state">It does</span>
+              <h3>Split heavy code out of the main bundle</h3>
+              <p>Charts, insights, bill upload, the SIA panel, and Firebase push load on demand. FE-003's own measurement recorded the main bundle falling from about 378 KB to 194.54 KB gzip.</p>
+            </article>
+            <article>
+              <span class="boundary-state true-state">It does</span>
+              <h3>Enforce a strict browser security policy</h3>
+              <p>vercel.json enforces a CSP with no wildcard and no framing, plus nosniff, no-referrer, X-Frame-Options DENY, and HSTS preload, and a test guards the CSP against slipping back to report-only.</p>
+            </article>
+          </div>
+        </div>
+
+        <!-- Category 2: Architectural Non-Goals -->
+        <div class="boundary-category">
+          <div class="boundary-category-header">
+            <div class="boundary-category-title">
+              <span class="boundary-accent-line" style="background: var(--violet);" aria-hidden="true"></span>
+              <h3>Architectural Non-Goals</h3>
+            </div>
+            <p class="boundary-category-desc">Deliberate scope boundaries—features consciously kept on the backend or confined to deterministic rule engines.</p>
+          </div>
+
+          <div class="boundary-grid">
+            <article>
+              <span class="boundary-state false-state">It does not</span>
+              <h3>Run an AI model in the browser</h3>
+              <p>The insight cards are deterministic thresholds and sentence templates in src/insights-engine. SIA and the monthly AI summary run on the server.</p>
+            </article>
+            <article>
+              <span class="boundary-state false-state">It does not</span>
+              <h3>Create expenses from OCR or Quick Add</h3>
+              <p>Both only prefill the form, and the user must submit. The backend does store the receipt at upload and the Receipt Inbox shows it, but that receipt is not linked to the saved expense automatically.</p>
+            </article>
+            <article>
+              <span class="boundary-state false-state">It does not</span>
+              <h3>Guard routes or call the ML service</h3>
+              <p>Access is a render gate, not a route guard, and the browser never contacts the ML service; it calls Express, which does.</p>
+            </article>
+          </div>
+        </div>
+
+        <!-- Category 3: Active Limits & Maintenance -->
+        <div class="boundary-category">
+          <div class="boundary-category-header">
+            <div class="boundary-category-title">
+              <span class="boundary-accent-line" style="background: var(--orange);" aria-hidden="true"></span>
+              <h3>Active Limits & Maintenance</h3>
+            </div>
+            <p class="boundary-category-desc">Current code-level limitations, UI timing gaps, unmount races, and legacy maintenance notes confirmed in the source.</p>
+          </div>
+
+          <div class="boundary-grid">
+            <article>
+              <span class="boundary-state caution-state">Current limit</span>
+              <h3>The save-rule prompt never appears</h3>
+              <p>After a corrected-category submit, AddExpense sets the prompt and then navigates away in the same step, which unmounts it. Verified with a real router. The repository's tests mock useNavigate and miss it. Rules can still be saved from the abstained-suggestion banner or /rules.</p>
+            </article>
+            <article>
+              <span class="boundary-state caution-state">Current limit</span>
+              <h3>Saved-rule hits display as 1%</h3>
+              <p>The backend returns confidence 1 for a rule match while model confidence is 0 to 100. The badge prints a number followed by a percent sign, so a rule shows 'ML confidence · 1%'. Verified by rendering the form.</p>
+            </article>
+            <article>
+              <span class="boundary-state caution-state">Current limit</span>
+              <h3>An expired token during prediction reloads the app</h3>
+              <p>The prediction call is a raw fetch with no refresh-and-retry, and access tokens last 15 minutes. A 401 there calls forceReauth(), so the first suggestion after expiry navigates to '/' and drops the form; the session is then restored on boot if the refresh cookie is still valid. Confirmed with a test that returns 401 from the mocked fetch: one call, then forceReauth().</p>
+            </article>
+            <article>
+              <span class="boundary-state caution-state">Current limit</span>
+              <h3>Import commit leaves caches stale</h3>
+              <p>The backend creates the expenses and recalculates budgets and reports, but the hook invalidates only the import session and list. Expense, budget, report, chart, and income screens can show old data until the 5-minute stale time passes. Verified with a real QueryClient.</p>
+            </article>
+            <article>
+              <span class="boundary-state caution-state">Current limit</span>
+              <h3>SIA voice input is blocked on the deployed site</h3>
+              <p>The Permissions-Policy header contains microphone=(). In Chromium, getUserMedia then fails with NotAllowedError even when the backend reports voice available. Without that header the same call succeeds.</p>
+            </article>
+            <article>
+              <span class="boundary-state caution-state">Current limit</span>
+              <h3>The add-expense key is not payload-bound</h3>
+              <p>AddExpense keeps one UUID until a success or edit mode and keeps it after a 409, while the backend replays a matching payload but rejects a different one with 409. If an attempt reached the server and its response was lost, every changed resubmit then conflicts until the user leaves the Add page. AddIncome ties its key to a payload fingerprint and clears it on 409.</p>
+            </article>
+            <article>
+              <span class="boundary-state caution-state">Current limit</span>
+              <h3>SIA has built-but-unused parts and thin history</h3>
+              <p>The contextual Ask SIA button and the JSON card, list, comparison, and trend renderer are implemented and tested, but no page places the button and no backend code emits those blocks. Reopened chats keep only role, content, and grounding, so they lose interpretation labels and clarification buttons.</p>
+            </article>
+            <article>
+              <span class="boundary-state caution-state">Current limit</span>
+              <h3>No offline data strategy, no native shell here</h3>
+              <p>The only service worker handles push messages and notification clicks, although a web app manifest is present. Capacitor push code is included, but android/, ios/, and capacitor.config.ts are gitignored and not in this repository.</p>
+            </article>
+            <article>
+              <span class="boundary-state caution-state">Maintenance</span>
+              <h3>Dead, hidden, and leftover code</h3>
+              <p>UpcomingRecurring takes no props, so the onEditExpense wiring above it does nothing. SpendingForecast and OverallInsight render with hide=true, hooks/useBudget.js and hooks/useExpense.js are empty, getRecurringIcon is duplicated across the two recurring screens, and AddExpense still console.logs each ML prediction and prediction error.</p>
+            </article>
+            <article>
+              <span class="boundary-state caution-state">Maintenance</span>
+              <h3>Docs and dependencies have drifted</h3>
+              <p>The frontend README says to keep the CSP report-only while vercel.json enforces it. The ai-contexts folder holds rules-engine contexts, and MUI is imported by exactly one file, the SIA answer renderer, yet it adds a separate chunk of about 24 KB gzip. Editing a merchant name saves a new rule and leaves the old one.</p>
+            </article>
+          </div>
+        </div>
+
+        <!-- Category 4: Resolved Improvements -->
+        <div class="boundary-category">
+          <div class="boundary-category-header">
+            <div class="boundary-category-title">
+              <span class="boundary-accent-line" style="background: var(--cyan);" aria-hidden="true"></span>
+              <h3>Recently Resolved Improvements</h3>
+            </div>
+            <p class="boundary-category-desc">Previously identified limitations that have been engineered, resolved, and verified in the current codebase.</p>
+          </div>
+
+          <div class="boundary-grid">
+            <article>
+              <span class="boundary-state resolved-state">Resolved in 9a43723</span>
+              <h3>Export downloads authenticate via Axios</h3>
+              <p>Past and queued exports now download on-demand via authenticated Axios (downloadExportFile with Bearer token) through a portal menu, generating ephemeral Blob URLs and resolving previous unauthenticated 401 link issues.</p>
+            </article>
+            <article>
+              <span class="boundary-state resolved-state">Resolved in 9a43723</span>
+              <h3>Smart expense matching links receipts automatically</h3>
+              <p>ReceiptDetail searches past transactions across a 60-day window ([-45d, +14d]), scoring candidates on exact amount, merchant similarity, and date proximity. Users pick high-confidence matches from a dropdown or search manually, replacing raw ID entry.</p>
+            </article>
+            <article>
+              <span class="boundary-state resolved-state">Resolved in 331a063</span>
+              <h3>Performance budget baselines calibrated</h3>
+              <p>Performance budget baselines were updated to reflect redesigned pages and lazy route splits (main < 250 KB ceiling, ~225 KB baseline), passing npm run perf:budgets reliably across Node versions.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="final-cta shell">
+        <div>
+          <span class="section-index">The architecture in one sentence</span>
+          <h2>Keep the token in memory. Fetch through one client. Let each mutation decide what goes stale. Show the server's numbers. Write the gaps down.</h2>
+        </div>
+        <a class="button primary" href="#top">Back to overview</a>
+      </section>
+    </main>
+
+    <footer class="site-footer shell">
+      <div class="brand footer-brand">
+        <img class="brand-mark" src="./assets/logo-dark.png" alt="BALENSIA logo" width="38" height="38" />
+        <span><strong>BALENSIA</strong><small>Frontend architecture</small></span>
+      </div>
+      <p>Interactive technical documentation · GitHub Pages ready</p>
+    </footer>
+
+    <script src="./assets/app.js"></script>
+  </body>
+</html>
