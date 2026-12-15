@@ -1,5 +1,7 @@
 # BALENSIA — Frontend Architecture
 
+Source reference for these workflows is expense-manager main at `d42646e`.
+
 <p align="center">
   <img src="https://img.shields.io/badge/BALENSIA-Frontend%20Architecture-DB2777?style=for-the-badge&logo=react&logoColor=white" />
   <br /><br />
@@ -10,8 +12,8 @@
   <a href="https://github.com/nareshjo001/expense-manager">
     <img src="https://img.shields.io/badge/Repository-Explore%20BALENSIA-18181B?style=flat-square&logo=github&logoColor=white" />
   </a>
-  <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black" />
-  <img src="https://img.shields.io/badge/Vite-Powered-646CFF?style=flat-square&logo=vite&logoColor=white" />
+  <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black" />
+  <img src="https://img.shields.io/badge/Build-react--scripts-646CFF?style=flat-square&logo=react&logoColor=white" />
   <img src="https://img.shields.io/badge/Architecture-5%20Layers-8B5CF6?style=flat-square" />
   <img src="https://img.shields.io/badge/Responsive-320px%2B-16A34A?style=flat-square" />
 </p>
@@ -20,7 +22,7 @@
 
 ## ◈ About This Project
 
-BALENSIA is an offline-capable, highly responsive financial management application built with React 18, TanStack Query, Axios, and Vite.
+BALENSIA uses React 19, TanStack Query, Axios and react-scripts. Financial data needs a network connection. The service worker handles push notifications.
 
 This documentation provides an in-depth exploration of its frontend architecture — from the presentation layer and client-side caching to API communication, authentication, backend integration, and machine learning services.
 
@@ -45,8 +47,8 @@ Rather than presenting architecture as static documentation, the **BALENSIA Fron
 <br /><sub>Centralized communication</sub>
 </td>
 <td align="center" width="33%">
-<h2>28+</h2>
-<strong>Query Hooks</strong>
+<h2>30</h2>
+<strong>Query hook files</strong>
 <br /><sub>Structured server state</sub>
 </td>
 </tr>
@@ -57,9 +59,9 @@ Rather than presenting architecture as static documentation, the **BALENSIA Fron
 <br /><sub>Optimistic updates</sub>
 </td>
 <td align="center">
-<h2>85</h2>
+<h2>100</h2>
 <strong>Jest Test Suites</strong>
-<br /><sub>850+ passing tests</sub>
+<br /><sub>1,024 tests</sub>
 </td>
 <td align="center">
 <h2>97</h2>
@@ -173,7 +175,7 @@ The presentation layer manages the application's user-facing experience.
 
 Responsible for managing server state and keeping the interface synchronized with backend data.
 
-- 28 query hooks plus `useReport`.
+- 30 `use*.js` files in `hooks/queries`, including query timing helpers, plus `useReport` for month-specific analysis.
 - Structured query keys.
 - Stale-while-revalidate caching.
 - Explicit cache invalidation.
@@ -235,8 +237,8 @@ The technologies behind the BALENSIA ecosystem.
 
 | Category | Technologies |
 |:---|:---|
-| Frontend Framework | React 18 |
-| Build Tool | Vite |
+| Frontend Framework | React 19 |
+| Build Tool | react-scripts |
 | Server State | TanStack Query v4 |
 | HTTP Communication | Axios, Fetch API |
 | Routing | React Router |
@@ -413,7 +415,7 @@ These responsibilities are intentionally delegated to backend services.
 | ML fallback | Raw `fetch` does not queue behind the Axios 401 interceptor |
 | Expired ML session | May trigger a hard redirect |
 | Microphone access | Permissions-Policy restrictions on select Vercel deployment domains |
-| Export preview | Immediate browser download preview capped at 5,000 rows |
+| Export preview | Fewer than 5,000 rows download immediately. Larger exports enter the queue. |
 
 ## Recently Resolved
 

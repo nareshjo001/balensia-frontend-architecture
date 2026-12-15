@@ -1,4 +1,4 @@
-// Content audited against expense-manager commit 9a43723 (branch main).
+// Content audited against expense-manager commit d42646e (branch main).
 // Every module, stage, and workflow step below maps to frontend/src source files
 // (and, where a flow crosses the network, to the backend routes, database models,
 // and ML-service behaviors they call) -- see README.md.
@@ -46,7 +46,7 @@ const modules = [
     name: "API clients & error handling",
     owner: "Transport",
     purpose:
-      "Eighteen endpoint modules in src/api wrap every backend route and share one Axios instance: baseURL from REACT_APP_BACKEND_URL, withCredentials, and a request interceptor that reads the Bearer token from memory on each call. The response interceptor refreshes once on a 401 and replays the request; everything else goes to handleApiError, where 401 forces re-authentication, 429 shows a wait toast, and 409 shows a conflict toast unless the caller passed suppressConflictToast.",
+      "Eighteen endpoint modules in src/api wrap the app’s data requests and share one Axios instance: baseURL from REACT_APP_BACKEND_URL, withCredentials, and a request interceptor that reads the Bearer token from memory on each call. The response interceptor refreshes once on a 401 and replays the request; everything else goes to handleApiError, where 401 forces re-authentication, 429 shows a wait toast, and 409 shows a conflict toast unless the caller passed suppressConflictToast.",
     detail:
       "Twelve raw fetch calls in eight files bypass all of that: the five auth components, the /ping keep-alive, session refresh and logout, and the ML prediction in AddExpense. They get no refresh-and-retry and no central toasts, and a 401 on the prediction call hard-redirects instead of retrying. The /ping keep-alive runs every 10 minutes and differentiates 'ML Server Down!' from 'Backend Server Down!'. Axios is imported in exactly one file, api/axios.js.",
     stages: [
@@ -64,14 +64,14 @@ const modules = [
     name: "TanStack Query & cache keys",
     owner: "State",
     purpose:
-      "One QueryClient serves the whole app: data stays fresh for 5 minutes, unused entries are kept for 30 minutes, queries retry once, mutations never retry, and refetch on window focus is off. Keys come from one factory, query/queryKeys.js. 28 query hooks (plus useReport) read and 38 mutation hooks write, and each mutation hook, not the page, decides which key families to invalidate.",
+      "QueryClient keeps results fresh for five minutes and retains unused data for 30. Queries retry once and mutations do not retry. Financial queries can override the default focus setting and refresh every five minutes. Calendar keys change when the relevant day, month or financial year changes.",
     detail:
-      "Four patterns go beyond plain invalidation: a deleted expense or income record is removed from cached infinite pages at once, category budgets are written straight into the cache from the response, recurring toggles are optimistic with rollback, and past export request deletions prune the exports list immediately. hooks/useBudget.js and hooks/useExpense.js are empty legacy shims; every active hook lives under hooks/queries or hooks/mutations.",
+      "Expense changes refresh expenses, budgets, reports, charts, income summaries and income insights. Deletes also remove cached rows. Category budget writes store the returned summary, recurring toggles can roll back and export deletion prunes the history.",
     stages: [
       ["Key", "queryKeys factory", "Filters live in the key"],
       ["Fresh", "5-minute stale time"],
       ["Retain", "30-minute gcTime"],
-      ["Read", "28 query hooks + useReport", "QueryState"],
+      ["Read", "Period-aware query keys", "QueryState"],
       ["Write", "38 mutation hooks", "Invalidate by family"],
       ["Special", "Paged delete", "setQueryData", "Optimistic toggle"]
     ]
@@ -82,7 +82,7 @@ const modules = [
     name: "Expense list, filters & row actions",
     owner: "Expenses",
     purpose:
-      "The home route lists expenses in three modes: the default last-week view, By Category for this month or this year, and a custom date range with name, category, amount, and recurring filters. The two plain modes load a whole response and reveal it in windows of 30 and then 25 rows; custom ranges use cursor paging at 50 rows per page. Mode, period, dates, and filters are mirrored into the URL.",
+      "The home route lists expenses in three modes: the default last-week view, By Category for this month or this year, and a custom date range with name, category, amount, and recurring filters. The two plain modes load a whole response and reveal it in windows of 30 and then 25 rows; custom ranges use newest-first cursor paging at 50 rows per page. Mode, period, dates, and filters are mirrored into the URL.",
     detail:
       "URL parameters are read once, checked against allowlists, and afterwards kept in sync one-way with replace, so the back button is not flooded. ExpensesPage notifies the insights context only for the default and by-category modes, so custom ranges show no insight card. Edit and delete route through shared state in LandingPage, and one delete confirmation serves every row.",
     stages: [
@@ -102,14 +102,14 @@ const modules = [
     purpose:
       "AddExpense combines an idempotency key, debounced ML category suggestions, saved-rule priority, and optional OCR bill prefill into one form, with a separate edit mode that receives an expense from the list.",
     detail:
-      "Each add attempt holds one UUID until a successful commit or an edit-mode switch. Keystrokes on the merchant name debounce a raw fetch to /ml/predict-category: confident predictions auto-fill an empty category field, while an abstained prediction renders an explicit suggestion banner ('did you mean X?') with a 'Use this' action. Changing a predicted category records wasMlCorrected for learning feedback.",
+      "After 500 ms without another keystroke, a merchant name of at least three characters can trigger prediction. A saved rule has its own label. Suggestions respect manual choices. After a category correction, the parent screen can offer to save a rule.",
     stages: [
       ["Key", "UUID per add attempt", "Replay or fresh create"],
       ["Input", "Merchant name debounce", "AbortController"],
       ["Predict", "POST /ml/predict-category", "Confident vs Abstained"],
       ["Suggestion", "Auto-fill empty", "Abstention banner"],
-      ["Feedback", "wasMlCorrected flag", "Telemetry payload"],
-      ["Submit", "POST /expense/add", "Invalidate 4 families"]
+      ["Feedback", "Corrected category", "Optional merchant rule"],
+      ["Submit", "POST /expense/add-expense", "Refresh financial queries"]
     ]
   },
   {
@@ -120,12 +120,12 @@ const modules = [
     purpose:
       "BudgetsPage combines one total monthly budget and up to 25 category allocations per month, recomputing spend dynamically from expense aggregation and checking that allocations never exceed the total budget.",
     detail:
-      "The total budget is saved with useCreateBudgetMutation or useUpdateBudgetMutation, invalidating budgets, reports, and charts. Category budgets are saved with PUT /api/category-budgets as an upsert, and the response summary writes directly into the TanStack Query cache. Visual progress bars display spending against limits, with alert badges for warning (> 90%) and overspent (> 100%) states.",
+      "Total changes refresh budgets, reports and charts. Category saves and deletions apply the returned summary only if its month matches the request and the day has not changed. Otherwise the client requests a fresh summary.",
     stages: [
-      ["Total", "POST/PUT /budget", "Invalidate budgets · reports · charts"],
-      ["Category", "PUT /api/category-budgets", "Integer paise upsert"],
+      ["Total", "POST /api/setbudget", "PUT /api/update-budget"],
+      ["Category", "PUT /api/category-budgets", "Monthly allocation"],
       ["Caps", "Total cap check", "Max 25 categories / month"],
-      ["Cache", "setQueryData from response", "Instant UI sync"],
+      ["Cache", "Check month and day", "Apply or refresh"],
       ["Alerts", "90% warning badge", "100% overspent badge"],
       ["Delete", "DELETE /api/category-budgets/:id", "Reconcile cache"]
     ]
@@ -144,8 +144,8 @@ const modules = [
       ["Fingerprint", "JSON [source, amount, date]", "Fresh key on change"],
       ["Submit", "POST /income/add", "Invalidate income · reports"],
       ["Modal", "IncomeModal in portal", "50 rows / page"],
-      ["Insights", "GET /income/insights", "Runway & savings rate"],
-      ["Delete", "DELETE /income/:id", "Prune paged cache"]
+      ["Insights", "POST /income/insights-header", "POST /income/insights-card"],
+      ["Delete", "DELETE /income/delete", "Prune paged cache"]
     ]
   },
   {
@@ -176,7 +176,7 @@ const modules = [
     detail:
       "ReceiptDetail renders OCR extracted fields with confidence badges (< 60% flagged as low confidence). An automated 60-day window search ([-45d, +14d]) scores past expenses against the receipt on amount, merchant, and date, letting users select and link existing expenses via useLinkReceiptMutation. Candidate duplicates detected by backend rules (EXACT_FILE_MATCH, PROBABLE_MERCHANT_DATE_AMOUNT) can be audited and resolved via useRecordDuplicateDecisionMutation. Receipts can be unlinked, deleted, or marked reviewed, and high-res receipt images can be viewed in an authenticated zoom modal.",
     stages: [
-      ["Scan", "POST /bills/scan", "Multer + Tesseract worker"],
+      ["Scan", "POST /bills/bill-upload", "Multer + Tesseract worker"],
       ["Inbox", "GET /api/receipts", "Review status & linked filters"],
       ["Confidence", "Field badges", "< 60% low confidence alert"],
       ["Duplicates", "GET /api/receipts/:id/duplicates", "Audit decision"],
@@ -192,14 +192,14 @@ const modules = [
     purpose:
       "Accessible via the unified /data-transfer route (or /import), providing a 4-step wizard to upload, map, preview, decide, and commit CSV transaction batches.",
     detail:
-      "File-level validations catch empty, oversized, or malformed files before upload. Header inspection maps date, amount, merchant, and category columns. An interactive preview displays server-validated rows, duplicate expense warnings, and ML/rule category suggestions. Accepted rows are committed into real expenses via POST /api/import/sessions/:id/commit.",
+      "The preview maps CSV columns and displays invalid rows, likely duplicates and saved merchant rules for missing categories. Commit refreshes the session and list. If rows were written or the response was lost, refresh the financial queries too.",
     stages: [
       ["Segment", "DataTransfer toggle", "Import panel"],
-      ["Upload", "POST /api/import/preview-headers", "File guards"],
+      ["Upload", "POST /api/imports/headers", "File guards"],
       ["Mapping", "Date · Amount · Merchant · Category", "Required checks"],
-      ["Session", "POST /api/import/sessions", "Session ID"],
+      ["Session", "POST /api/imports/sessions", "Session ID"],
       ["Preview", "Decide accept/skip", "Duplicate warnings"],
-      ["Commit", "POST /api/import/sessions/:id/commit", "Cache gap"]
+      ["Commit", "POST /api/imports/sessions/:id/commit", "Refresh affected views"]
     ]
   },
   {
@@ -208,12 +208,12 @@ const modules = [
     name: "Data transfer: Export & on-demand actions",
     owner: "Export",
     purpose:
-      "Accessible via the unified /data-transfer route (or /export), supporting CSV and JSON exports with mandatory date bounds, synchronous downloads, queued polling, and on-demand portal menus.",
+      "Accessible via the unified /data-transfer route (or /export), supporting CSV and JSON exports with domain-specific date bounds, synchronous downloads, queued polling, and on-demand portal menus.",
     detail:
-      "Exports require mandatory date ranges for expenses and income. Small exports (< 5,000 rows) download immediately via blob URL; large exports queue in the background with 3-second polling. Both sync and async exports persist to MongoDB ExportRequest records. Past exports render in a constrained 3-item scrollable card list with a portal-rendered floating menu for authenticated file downloads (downloadExportFile via Axios Bearer token) and on-demand deletion (DELETE /api/export/:id).",
+      "Exports require date ranges for expenses, income and all-data requests. Small exports (< 5,000 rows) download immediately via blob URL; large exports queue in the background with 3-second polling. Both sync and async exports persist to MongoDB ExportRequest records. Past exports render in a constrained 3-item scrollable card list with a portal-rendered floating menu for authenticated file downloads (downloadExportFile via Axios Bearer token) and on-demand deletion (DELETE /api/export/:id).",
     stages: [
       ["Segment", "DataTransfer toggle", "Export panel"],
-      ["Form", "Domain · Format · Mandatory date bounds"],
+      ["Form", "Domain · Format · Date range except budgets"],
       ["Dispatch", "POST /api/export", "Sync blob or 202 queued"],
       ["Persistence", "ExportRequest document", "Sync & async stored"],
       ["Poll", "useExportRequestsQuery", "3s active interval"],
@@ -226,14 +226,14 @@ const modules = [
     name: "Merchant rules",
     owner: "Personalization",
     purpose:
-      "Custom merchant-to-category rules bypass ML prediction at inference time, guaranteeing 100% confidence categorization for configured vendors.",
+      "A saved merchant rule supplies the category before model inference. The form identifies the rule so users can distinguish their own selection from a model estimate.",
     detail:
       "Rules are managed on /rules with POST /ml/merchant-rules and DELETE /ml/merchant-rules/:id, invalidating merchantRules.all. At inference time, Express evaluates saved rules in MongoDB before dispatching to the Python ML service: a rule match returns confidence 1.0 from source 'rule', bypassing model inference entirely.",
     stages: [
       ["Create", "POST /ml/merchant-rules", "Normalized key upsert"],
       ["List", "GET /ml/merchant-rules", "Render cards"],
       ["Inference", "Pre-model rule lookup", "Express bypass"],
-      ["Priority", "Rule match returns 1.0", "Model bypassed"],
+      ["Priority", "Saved rule label", "Model bypassed"],
       ["Edit", "Update category", "Existing rule updated"],
       ["Delete", "DELETE /ml/merchant-rules/:id", "Invalidate cache"]
     ]
@@ -246,13 +246,13 @@ const modules = [
     purpose:
       "Three lazy-loaded chart routes (line, bar, pie) plus Budget and Income Insights provide multi-dimensional spending visibility backed by reports and deterministic browser analytics.",
     detail:
-      "Charts use keepPreviousData transitions and prefetch when the Charts menu is touched or focused. Budget Insights reads GET /report, deriving health scores, spending anomalies, and 3-month linear forecasts without extra network calls. Income Insights displays monthly and Indian financial year savings rates.",
+      "Chart queries can keep a previous series during a filter change within a period. A calendar rollover clears stale placeholders. Analysis checks the report month before showing scores and forecasts. Income views track the current month or the April–March financial year.",
     stages: [
       ["Lazy Chunks", "Line · Bar · Pie charts", "Prefetch on intent"],
-      ["Filter", "Month · Year · Category · Compare", "keepPreviousData"],
+      ["Filter", "Month · Year · Category · Compare", "Check the calendar period"],
       ["Report", "GET /report", "Budget Insights panels"],
-      ["Income", "GET /income/insights", "Runway & savings rate"],
-      ["AI Summary", "POST /report/ai-monthly-summary", "Opt-in LLM summary"],
+      ["Insights", "POST /income/insights-header", "POST /income/insights-card"],
+      ["AI Summary", "POST /sia/monthly-summary/generate", "Opt-in summary"],
       ["Fallbacks", "notifyChartFilterApplied", "Browser engine"]
     ]
   },
@@ -281,11 +281,11 @@ const modules = [
     purpose:
       "A conversational AI assistant embedded in a slide-out drawer, supporting financial Q&A, voice input, listen-aloud speech, and natural-language expense prefill.",
     detail:
-      "Managed via SiaLauncherContext, SiaPanel streams answers with markdown, code fences, and suggestion chips. Voice input records via Web Audio API with animated waveform meters and transcribes via Whisper/backend STT. Spoken audio playback uses SiaSpeakButton. Natural-language expense entries can be parsed and prefilled directly into AddExpense. /sia-settings manages user preferences.",
+      "SiaPanel sends a question and renders the answer and grounding from one response. Voice input can insert a transcript for review. Quick Add turns a description into editable expense fields. The assistant setting and monthly summary opt-in are separate.",
     stages: [
       ["Launcher", "SiaLauncherContext", "Floating button"],
       ["Drawer", "SiaPanel", "Session history & suggestions"],
-      ["Streaming", "Markdown renderer", "Grounding disclosure"],
+      ["Response", "Answer renderer", "Grounding disclosure"],
       ["Voice", "Web Audio recorder", "Waveform meter", "STT"],
       ["TTS", "SiaSpeakButton", "Listen-aloud playback"],
       ["Prefill", "Natural-language expense parsing", "AddExpense"]
@@ -303,7 +303,7 @@ const modules = [
     stages: [
       ["Prompt", "Notification modal", "Privacy level choice"],
       ["Dynamic Load", "Firebase push chunk", "Service worker register"],
-      ["Token", "FCM token exchange", "POST /api/device-tokens"],
+      ["Token", "FCM token exchange", "POST /api/device-token"],
       ["Native", "Capacitor push bridge", "Mobile token sync"],
       ["Preferences", "GET/PUT /api/notification-preferences", "Type toggles"],
       ["Quiet Hours", "Server-enforced suppression", "No night buzz"]
@@ -332,11 +332,11 @@ const modules = [
     name: "Quality gates & accessibility",
     owner: "Engineering",
     purpose:
-      "Maintains software reliability with 85 Jest test suites, calibrated bundle performance budgets, and comprehensive accessibility primitives.",
+      "Maintains software reliability with 100 Jest test suites, calibrated bundle performance budgets, and comprehensive accessibility primitives.",
     detail:
-      "Full test coverage across 85 test suites (850+ tests) guarding routes, auth transitions, mutations, and query state. Performance budgets (npm run perf:budgets) enforce maximum bundle sizes for main (< 250 KB ceiling, ~225 KB baseline), charts, insights, and sia chunks. Accessibility features include focus traps, ARIA status announcements, and keyboard navigation.",
+      "The 100 Jest suites cover routing, authentication, forms, cache updates and calendar transitions. Separate performance checks constrain bundle size. Accessibility checks cover keyboard navigation and feedback.",
     stages: [
-      ["Unit Tests", "85 Jest suites", "Components & hooks"],
+      ["Unit Tests", "100 Jest suites", "Components & hooks"],
       ["Contracts", "API mock tests", "Error code coverage"],
       ["Budgets", "npm run perf:budgets", "Main < 250 KB ceiling"],
       ["A11y", "useModalA11y focus traps", "ARIA status live regions"],
@@ -358,6 +358,18 @@ const workflows = [
       ["Rotate the session", "The backend swaps both HttpOnly balensia_refresh and balensia_csrf cookies and returns a fresh 15-minute access JWT, stored only in sessionClient.js module memory."],
       ["Choose a screen", "A valid token sets isLoggedIn(true) and mounts BrowserRouter, ErrorBoundary, and LandingPage; absence of a token leaves the Login screen active."],
       ["Start keep-alive", "Once loading ends, App polls {backend}/ping every 10 minutes. A down response toasts 'ML Server Down!' when the payload specifies ML is down, or 'Backend Server Down!' otherwise."]
+    ]
+  },
+  {
+    id: "calendar",
+    category: "Session & shell",
+    name: "Refresh a page across midnight",
+    purpose: "Update an open page without needing a new expense.",
+    steps: [
+      ["Track time", "Calendar hooks schedule the next relevant midnight and recheck on focus, visibility changes and page restoration."],
+      ["Change keys", "Day, month and year keys separate rolling data. Historical filters keep their selected period."],
+      ["Reload finance data", "Financial hooks also refresh on focus and at five-minute intervals. Deadline-based reads can refresh earlier."],
+      ["Guard the screen", "Wait for matching report metadata and clear old chart placeholders when periods change."]
     ]
   },
   {
@@ -443,18 +455,42 @@ const workflows = [
     ]
   },
   {
+    id: "expense-range",
+    category: "Expenses & ML",
+    name: "Search a custom date range",
+    purpose: "Keep results in a consistent newest-first order across pages.",
+    steps: [
+      ["Choose dates", "Set the start and end and optionally filter by merchant, category, amount or recurring status."],
+      ["Load", "GET /expense/search returns expenses sorted by date descending, then by record ID descending to break ties."],
+      ["Continue", "Use the returned cursor for the next page. Keep the current filters in the query key."],
+      ["Change filters", "A new search has its own pages. An explicit range stays selected at midnight."]
+    ]
+  },
+  {
+    id: "expense-period",
+    category: "Expenses & ML",
+    name: "Refresh week and category lists",
+    purpose: "Match the default list and its insights to the selected time window.",
+    steps: [
+      ["Last week", "GET /expense/last-week returns the recent windows and refreshAfterMs for the next change."],
+      ["By category", "GET /expense/by-category carries calendarPeriod for the selected month or year."],
+      ["Roll over", "A new month changes the monthly key. A new year also changes the yearly key."],
+      ["Update cards", "Rebuild the list and insights from the corresponding response."]
+    ]
+  },
+  {
     id: "add-expense",
     category: "Expenses & ML",
     name: "Add an expense",
     purpose: "Client idempotency, ML suggestion, and multi-family cache invalidation upon expense creation.",
     steps: [
-      ["Generate attempt ID", "AddExpense initializes a UUID attempt ID, reused on retries and refreshed on submit."],
+      ["Generate attempt ID", "Reuse the same ID for retries of one add attempt. A successful save clears it for the next expense."],
       ["Fill form fields", "User enters merchant name, amount, date, and category. Debounced input queries ML category prediction."],
       ["Track ML correction", "If the user modifies an auto-filled ML category, wasMlCorrected is flagged for learning feedback."],
-      ["Submit mutation", "useAddExpenseMutation POSTs payload + id to /expense/add with an Authorization Bearer header."],
-      ["Sync recovery", "Backend commits the document, reserving PendingSync intent and rebuilding reports and budgets asynchronously."],
-      ["Link receipt if scanned", "If billData.receiptId is present, the receipt is linked to the created expense via linkReceipt."],
-      ["Invalidate caches", "On success, expenses.all, budgets.all, reports.all, and charts.all are invalidated, and a success toast fires."]
+      ["Submit mutation", "useAddExpenseMutation POSTs payload + id to /expense/add-expense with an Authorization Bearer header."],
+      ["Check the result", "A saved expense may still have pending budget or report work. Keep its ID for the receipt link."],
+      ["Link a receipt", "If linking fails after saving, retry the association with the saved ID so the expense is created only once."],
+      ["Refresh views", "Invalidate expenses, budgets, reports, charts, income summary and income insights."]
     ]
   },
   {
@@ -463,13 +499,13 @@ const workflows = [
     name: "ML category suggestion",
     purpose: "Debounced merchant name prediction, confidence thresholding, and abstention banners.",
     steps: [
-      ["Debounce input", "AddExpense debounces merchant input by 400 ms, creating an AbortController for cancellation."],
+      ["Debounce input", "AddExpense debounces merchant input by 500 ms, creating an AbortController for cancellation."],
       ["Call prediction", "fetch POSTs /ml/predict-category with Bearer token (raw fetch without Axios retry)."],
       ["Evaluate confidence", "Backend checks saved merchant rules first; if none match, it queries Python ML service for prediction."],
-      ["Auto-fill category", "If confident (!abstained), the predicted category auto-fills an empty category field and displays the confidence badge."],
+      ["Respect manual choices", "Show a saved rule as a rule. An eligible prediction can fill an empty category without replacing a manually selected value."],
       ["Abstention banner", "If abstained, the category field stays empty and an explicit suggestion banner ('did you mean X?') appears."],
       ["Accept suggestion", "Clicking 'Use this' populates the category field and dismisses the abstention banner."],
-      ["Save rule option", "The abstention banner provides a one-click 'Save merchant rule' shortcut to persist the vendor mapping."]
+      ["Offer a rule", "A corrected category can trigger a save-rule prompt after submission. The parent screen owns the prompt."]
     ]
   },
   {
@@ -478,9 +514,9 @@ const workflows = [
     name: "Prefill with a bill or Quick Add",
     purpose: "How scanned receipts or natural-language strings prefill AddExpense fields without creating records.",
     steps: [
-      ["Scan bill image", "BillUpload uploads an image via POST /bills/scan (Multer). Backend Tesseract worker extracts total, date, and merchant."],
+      ["Scan bill image", "BillUpload uploads an image via POST /bills/bill-upload (Multer). Backend Tesseract worker extracts total, date, and merchant."],
       ["Persist receipt", "Backend saves a Receipt document in MongoDB GridFS, returning receiptId, extracted fields, and OCR confidence."],
-      ["Prefill form", "AddExpense populates merchant name, amount, and date from OCR, storing billData for post-save linking."],
+      ["Prefill form", "AddExpense keeps a date-only receipt on its original calendar day and retains receiptId for linking after the save."],
       ["Natural-language Quick Add", "NaturalLanguageQuickAdd parses text like 'Dinner at 500 yesterday' via useParseExpenseMutation."],
       ["Prefill parsed values", "Extracted amount, date, and merchant prefill AddExpense fields, triggering ML category prediction."],
       ["User submission", "Prefilled data requires explicit user review and submit; neither OCR nor Quick Add writes expenses directly."],
@@ -494,10 +530,10 @@ const workflows = [
     purpose: "Updating an existing expense through shared LandingPage state and cache invalidation.",
     steps: [
       ["Trigger edit", "Clicking Edit on an ExpenseItem sets isEdit in LandingPage and navigates to /add."],
-      ["Populate form", "AddExpense detects isEdit.enableEdit, populating fields with current expense data."],
-      ["Save changes", "useUpdateExpenseMutation PUTs { editID, payload } to /expense/update/:id."],
+      ["Populate the form", "Read GET /expense/expense-edit-data for the selected expense before editing the fields."],
+      ["Save changes", "PUT /expense/update-expense sends the updated fields with the selected expense ID."],
       ["Recompute analytics", "Backend updates the record, flags pending sync, and recalculates affected budget months and reports."],
-      ["Invalidate caches", "On success, expenses.all, budgets.all, reports.all, and charts.all are invalidated."],
+      ["Refresh views", "Invalidate expenses, budgets, reports, charts, income summary and income insights."],
       ["Return to list", "Form resets, isEdit clears, and the user is redirected to the home expenses list."]
     ]
   },
@@ -509,10 +545,10 @@ const workflows = [
     steps: [
       ["Click delete", "Clicking Delete on an expense row opens the accessible DeleteAlert confirmation dialog."],
       ["Confirm action", "User confirms deletion, triggering useDeleteExpenseMutation."],
-      ["Prune paged cache", "onMutate or pre-invalidation prunes the target expense ID directly from all cached infinite expense pages."],
-      ["Execute request", "DELETE /expense/delete/:id is sent to the backend."],
+      ["Execute request", "DELETE /expense/delete-expense identifies the expense to remove."],
+      ["Wait for success", "Preserve the cached row if the request fails."],
       ["Recalculate totals", "Backend removes the expense and re-aggregates monthly spend across budgets and reports."],
-      ["Invalidate families", "expenses.all, budgets.all, reports.all, and charts.all are invalidated to reflect updated totals."]
+      ["Reconcile the cache", "Remove the deleted record from paged results, then refresh receipt links and all dependent financial queries."]
     ]
   },
   {
@@ -521,9 +557,9 @@ const workflows = [
     name: "Set or edit the total budget",
     purpose: "Saving a monthly overall budget that fences category allocations and feeds health scores.",
     steps: [
-      ["Open budget modal", "SetBudget opens from BudgetsPage or the header, accepting a month ('MMM YYYY') and amount."],
-      ["Submit budget", "useCreateBudgetMutation or useUpdateBudgetMutation sends POST /budget or PUT /budget."],
-      ["Server calculation", "Backend persists the budget in paise and aggregates spent from all matching expense records."],
+      ["Capture the month", "The draft records its month. At save time the form sends budgetMonth and utcOffsetMinutes so the server can check the device calendar."],
+      ["Submit budget", "Use POST /api/setbudget to create or PUT /api/update-budget to change the total."],
+      ["Calculate spend", "The server rebuilds the month’s spent amount from the expense records."],
       ["Enforce category cap", "Existing category allocations are validated to ensure sum(categoryBudgets) <= totalBudget."],
       ["Invalidate caches", "budgets.all, reports.all, and charts.all are invalidated to sync dashboard visualizations."],
       ["Display progress", "BudgetsPage renders updated total budget progress bar, remaining balance, and alert status."]
@@ -537,11 +573,23 @@ const workflows = [
     steps: [
       ["Open category editor", "CategoryBudgets renders allocated categories for the selected month with an 'Add Category' input."],
       ["Validate allocation", "Frontend checks that the new category budget does not exceed unallocated total budget balance."],
-      ["Send upsert", "useSaveCategoryBudgetMutation sends PUT /api/category-budgets with { month, category, amountMinor }."],
+      ["Send upsert", "useSaveCategoryBudgetMutation sends PUT /api/category-budgets with { month, category, amount }."],
       ["Handle 409 inline", "suppressConflictToast suppresses toasts for CATEGORY_BUDGET_EXCEEDS_TOTAL, displaying inline error text."],
-      ["Direct cache write", "Successful response summary writes directly into the category query cache via setQueryData."],
+      ["Check the response", "Write a matching summary to the cache only on the same calendar day. If midnight passed or the month differs, refresh that month."],
       ["Alert thresholds", "Alert cards render when spend exceeds 90% (warning) or 100% (overspent) of the category allocation."],
       ["Delete category", "useDeleteCategoryBudgetMutation sends DELETE /api/category-budgets/:id and reconciles the cache."]
+    ]
+  },
+  {
+    id: "budget-period",
+    category: "Budgets & income",
+    name: "Review a budget after rollover",
+    purpose: "Avoid carrying December’s balance into January.",
+    steps: [
+      ["Select the period", "GET /api/getbudgets supplies monthly totals. Use the active month to choose the current record."],
+      ["Read allocations", "GET /api/category-budgets loads the selected month. The current summary key also tracks the day."],
+      ["Check an open draft", "Send the captured month and current UTC offset with a total change so an expired selection can be rejected."],
+      ["Refresh prior edits", "Changing a past expense refreshes budget history and reports, including the within-budget streak."]
     ]
   },
   {
@@ -556,6 +604,18 @@ const workflows = [
       ["Manage in modal", "IncomeModal opens from Income Insights, displaying 50 rows per page with in-place amount edits."],
       ["Delete income", "useDeleteIncomeMutation prunes the record from cached infinite pages before invalidating income and reports."],
       ["Update analytics", "Income Insights reflects updated runway, monthly savings rate, and source dependency cards."]
+    ]
+  },
+  {
+    id: "income-period",
+    category: "Budgets & income",
+    name: "Page through income by period",
+    purpose: "Keep the income list, totals and runway on the same calendar.",
+    steps: [
+      ["Choose a period", "Current month advances monthly. The financial year switches on 1 April."],
+      ["Fetch a page", "GET /income/get accepts a period, limit and cursor. A changed period start selects new pages."],
+      ["Edit or delete", "PUT /income/edit saves a new amount. DELETE /income/delete removes the selected income record."],
+      ["Refresh cards", "Reload income summaries and reports. Expense changes also refresh income totals and day-sensitive insights."]
     ]
   },
   {
@@ -578,13 +638,25 @@ const workflows = [
     name: "Pause, resume, end, edit or skip",
     purpose: "Managing recurring definitions with compare-and-set scheduleVersion tokens.",
     steps: [
-      ["View upcoming", "UpcomingRecurring displays future projected occurrences for the next 3 months, grouped by month."],
+      ["View upcoming", "UpcomingRecurring lists projected payments and overdue occurrences. Empty, failed and stale results have separate states."],
       ["Skip occurrence", "Skipping sends useSkipRecurringMutation with the occurrence's scheduleVersion to avoid race conditions."],
-      ["Manage definitions", "RecurringManagement lists definitions, refetching fresh scheduleVersion values upon mount."],
+      ["Watch for posted expenses", "When definitions reload, compare lastLoggedDate with cached financial data. A newer posting can refresh dependent views while the screen stays open."],
       ["Pause or resume", "usePauseRecurringMutation and useResumeRecurringMutation send status updates fenced by scheduleVersion."],
       ["Edit schedule", "useEditRecurringMutation updates name, amount, nextDueDate, and endDate using scheduleVersion."],
       ["Handle 409 conflict", "A stale version token receives 409 SCHEDULE_VERSION_CONFLICT, triggering a fresh refetch."],
       ["End recurring", "Permanent ending sits behind an EndConfirm dialog, executing useEndRecurringMutation."]
+    ]
+  },
+  {
+    id: "upcoming",
+    category: "Recurring & rules",
+    name: "Refresh upcoming payments",
+    purpose: "Update a rolling projection even while its current list is empty.",
+    steps: [
+      ["Load the projection", "GET /api/recurring/upcoming returns a window, generation time and projected payments."],
+      ["Choose the next change", "Compare server time with the next entry and due times. An empty window can still have a nextEntryAt."],
+      ["Update", "Refresh at the deadline. A skip or schedule change also invalidates the projection."],
+      ["Handle conflicts", "Refetch the schedule version after a conflicting edit before applying another change."]
     ]
   },
   {
@@ -594,10 +666,10 @@ const workflows = [
     purpose: "Managing custom vendor rules that take absolute priority over ML models during inference.",
     steps: [
       ["Create rule", "MerchantRules on /rules POSTs { merchantName, category } to /ml/merchant-rules."],
-      ["Create from suggestion", "AddExpense's suggestion banner offers a one-click 'Save merchant rule' shortcut."],
+      ["Save a correction", "After a corrected expense is saved, confirm the suggested merchant and category to create a rule."],
       ["Inference bypass", "During prediction, Express checks MongoDB merchant rules first, returning confidence 1.0 if matched."],
       ["List rules", "useMerchantRulesQuery displays all configured vendor rules on /rules."],
-      ["Edit rule", "Updating a rule category sends a PUT update; changing merchant name saves a new rule."],
+      ["Edit rule", "POST /ml/merchant-rules updates the category for a matching normalized merchant key."],
       ["Delete rule", "useDeleteMerchantRuleMutation sends DELETE /ml/merchant-rules/:id and refetches merchantRules.all."]
     ]
   },
@@ -611,9 +683,21 @@ const workflows = [
       ["Select receipt", "Clicking a receipt opens ReceiptDetail, loading detail, image, and duplicate queries."],
       ["Render confidence badges", "OCR confidence is displayed on extracted fields; values under 60% are flagged as low confidence."],
       ["Triage duplicate candidates", "If duplicate candidates exist, a banner displays candidates; decisions are saved via useRecordDuplicateDecisionMutation."],
-      ["Smart expense linking", "useExpenseSearchQuery searches past expenses in a 60-day window ([-45d, +14d]), scoring amount, merchant, and date matches."],
+      ["Find a matching expense", "The inbox searches 45 days before through 14 days after the receipt date. Add Expense looks back 30 days. Only a missing or invalid date follows the UTC day."],
       ["Select candidate match", "User selects a suggested expense or searches manually, linking it via useLinkReceiptMutation."],
       ["Zoom & actions", "Users can view the receipt in an authenticated full-screen zoom modal, unlink expenses, mark reviewed, or delete the receipt."]
+    ]
+  },
+  {
+    id: "receipt-decision",
+    category: "Receipts, import & export",
+    name: "Resolve a possible duplicate",
+    purpose: "Review a scan before adding a second expense.",
+    steps: [
+      ["Open", "Load the receipt detail and authenticated image, then compare duplicate candidates."],
+      ["Decide", "Record a duplicate decision and select the correct existing expense, or confirm that this is a new purchase."],
+      ["Link", "Associate the chosen record. If a new expense was saved first, retry a failed link with the same ID."],
+      ["Review", "Correct the details or unlink a mistaken match before marking the receipt reviewed."]
     ]
   },
   {
@@ -623,12 +707,24 @@ const workflows = [
     purpose: "Upload, map columns, preview validation, decide rows, and commit transactions under /data-transfer.",
     steps: [
       ["Navigate to Import", "Access /data-transfer?tab=import (or /import); DataTransfer renders the segmented import view."],
-      ["Inspect headers", "User selects a CSV file; useImportHeadersMutation sends file to POST /api/import/preview-headers."],
+      ["Inspect headers", "User selects a CSV file; useImportHeadersMutation sends file to POST /api/imports/headers."],
       ["Map columns", "User maps CSV columns to Date, Amount, Merchant (required) and Category (optional)."],
-      ["Create import session", "useCreateImportSessionMutation sends mapping + file to POST /api/import/sessions, returning a session ID."],
-      ["Preview & decide rows", "Interactive table displays rows with validation errors, duplicate warnings, and ML suggested categories."],
-      ["Decide row action", "useDecideImportRowMutation sends accept/skip decisions per row to POST /api/import/sessions/:id/decide-row."],
-      ["Commit session", "useCommitImportSessionMutation POSTs /api/import/sessions/:id/commit to persist accepted expenses."]
+      ["Create import session", "useCreateImportSessionMutation sends mapping + file to POST /api/imports/sessions, returning a session ID."],
+      ["Preview & decide rows", "Interactive table displays rows with validation errors, duplicate warnings, and merchant rule suggestions."],
+      ["Record a decision", "PATCH /api/imports/sessions/:id/rows/:rowIndex saves the decision and any category correction. The returned preview replaces cached rows."],
+      ["Commit the session", "POST /api/imports/sessions/:id/commit persists accepted rows and refreshes the session, list and affected financial views."]
+    ]
+  },
+  {
+    id: "import-refresh",
+    category: "Receipts, import & export",
+    name: "Recover an interrupted import",
+    purpose: "Reconcile the preview with the expenses that reached the server.",
+    steps: [
+      ["Resume", "Read the saved session and its row decisions before making another change."],
+      ["Handle interruptions", "A missing response or server error can follow partial writes. Refresh the session and list to check the result."],
+      ["Refresh totals", "If the count is uncertain or positive, invalidate expenses, budgets, reports, charts, income summary and income insights."],
+      ["Avoid extra requests", "A confirmed zero count skips the financial refresh. A client error below 500 returns before invalidation."]
     ]
   },
   {
@@ -638,7 +734,7 @@ const workflows = [
     purpose: "CSV/JSON exports with mandatory date bounds, synchronous downloads, background polling, and portal menus.",
     steps: [
       ["Navigate to Export", "Access /data-transfer?tab=export (or /export); DataTransfer renders the segmented export panel."],
-      ["Configure parameters", "Select domain (Expenses, Income, Budgets, All) and format (CSV, JSON). Date bounds are mandatory for expenses/income."],
+      ["Configure parameters", "Choose CSV or JSON for one domain. All requires JSON. Only a budgets-only export can omit the dates."],
       ["Submit export", "useCreateExportMutation sends POST /api/export with responseType blob."],
       ["Immediate sync download", "Small exports (< 5,000 rows) download immediately via blob URL and save a persistent record in MongoDB."],
       ["Background queued export", "Large exports (>= 5,000 rows) return 202 Queued; useExportRequestsQuery polls status every 3 seconds."],
@@ -653,11 +749,23 @@ const workflows = [
     purpose: "Three lazy chart pages, keepPreviousData transitions, and dual backend/browser insight derivation.",
     steps: [
       ["Lazy load bundle", "Hovering or touching the Charts navigation item prefetches the charts chunk via prefetchCharts()."],
-      ["Select filter options", "Trend: week, by month, or compare years. Bar: budget vs spent or by category. Pie: distribution or category variance."],
-      ["Keep previous data", "Queries use keepPreviousData to keep current visualizations smoothly visible while new filters fetch."],
+      ["Select the series", "Compare weeks, months or years, review category or monthly bars, or choose category distribution or spent versus remaining."],
+      ["Check the period", "Only reuse compatible chart data while filters change. A new calendar period drops the old pie before the next result arrives."],
       ["QueryState rendering", "QueryState manages loading skeletons, retryable error blocks, and empty dataset views."],
       ["Evaluate backend findings", "Charts evaluate lineFindings, barFindings, or pieFindings from GET /report."],
       ["Browser engine fallback", "If backend findings are absent, notifyChartFilterApplied invokes local rules in src/insights-engine to generate insights."]
+    ]
+  },
+  {
+    id: "chart-period",
+    category: "Analysis & insights",
+    name: "Change the chart month or year",
+    purpose: "Keep the chart and its explanation on the same period.",
+    steps: [
+      ["Load filters", "GET /chart/getloggedyears supplies year choices for trend and comparison views."],
+      ["Select a series", "The chart query key incorporates the filters. The comparison pie sends month=YYYY-MM for the device calendar."],
+      ["Switch periods", "Stop showing the previous pie while the new period loads. Preserve a deliberately selected historical filter."],
+      ["Update insights", "Use the matching report’s chart findings or calculate local observations from the new series."]
     ]
   },
   {
@@ -666,12 +774,12 @@ const workflows = [
     name: "Budget Insights: one report, four panels",
     purpose: "Derives financial health score, anomalies, category variances, and forecasts from one cached GET /report.",
     steps: [
-      ["Fetch master report", "/analysis calls useReport(), reading from the shared reports.all TanStack Query cache."],
+      ["Check report month", "useReport keys GET /report by month. If metadata.reportPeriod differs, wait for the matching report before showing the cards."],
       ["Health score card", "Displays the 0 to 100 deterministic financial health score and status category."],
       ["Spending anomalies", "Analyzers detect abnormal category spending spikes relative to historical averages."],
       ["Category budget variances", "Displays budget allocations against actual spend, highlighting overdrawn categories."],
-      ["Three-month forecast", "Renders statistical linear regression spending projections for upcoming months."],
-      ["Zero extra queries", "All four analytical panels derive their data from the single report response without extra requests."]
+      ["Read the forecast", "The backend estimates the current month and uses a robust Theil–Sen trend for future spending."],
+      ["Refresh analysis", "A calendar change or a financial write can trigger a fresh report without another manual expense edit."]
     ]
   },
   {
@@ -680,9 +788,9 @@ const workflows = [
     name: "Income Insights",
     purpose: "Visualizes earnings stability, runway duration, and Indian financial year savings metrics.",
     steps: [
-      ["Fetch income data", "Income Insights calls useIncomeSummaryQuery and useIncomeInsightsQuery for the active period."],
+      ["Check each period", "Income summary, insights and paged rows compare any returned periodStart with the requested start. A mismatched response stays hidden until the periods align."],
       ["Current month vs FY", "Users toggle between current calendar month and Indian financial year (April to March) views."],
-      ["Runway calculation", "Computes months of runway by dividing liquid savings by average monthly expenditure."],
+      ["Read runway in days", "The insights response estimates how many days the remaining balance can cover at the average daily spending rate."],
       ["Savings rate", "Calculates net savings percentage: (Total Income - Total Expenses) / Total Income."],
       ["Source dependency", "Displays diversification breakdown across employer, freelance, investment, and other sources."]
     ]
@@ -691,13 +799,13 @@ const workflows = [
     id: "ai-monthly-summary",
     category: "Analysis & insights",
     name: "AI monthly summary (opt-in)",
-    purpose: "User-gated monthly narrative generated by LLM from aggregated financial data.",
+    purpose: "An opt-in monthly narrative built from report facts, with a template fallback.",
     steps: [
-      ["Check opt-in state", "useAiSummaryPreferenceQuery reads GET /report/ai-monthly-summary/preference to check user consent."],
-      ["Request generation", "User clicks Generate; useGenerateAiMonthlySummaryMutation sends POST /report/ai-monthly-summary."],
-      ["Server LLM call", "Backend aggregates monthly finances, anonymizes figures, and queries configured AI provider (Gemini/Groq/OpenAI)."],
-      ["Render narrative", "The generated narrative displays key highlights, spending patterns, and actionable financial advice."],
-      ["Regeneration limit", "Backend enforces monthly regeneration quotas; button disables once quota is exhausted."]
+      ["Check opt-in", "GET /sia/monthly-summary/preferences reads consent. PUT on the same route changes optedIn."],
+      ["Request a summary", "Generate sends POST /sia/monthly-summary/generate for the active month."],
+      ["Check the facts", "The server builds a template first. If a provider is available, the generated text must pass the cited-fact checks."],
+      ["Render the result", "Show the returned narrative, which may come from the model or the fallback template."],
+      ["Change months", "After generation, refresh the opt-in and usage count. The summary card remounts for the new month after its report is ready."]
     ]
   },
   {
@@ -717,14 +825,26 @@ const workflows = [
     id: "sia-ask",
     category: "SIA assistant",
     name: "Ask SIA a question",
-    purpose: "Natural-language financial Q&A with markdown streaming, grounding disclosure, and suggestion chips.",
+    purpose: "Natural-language financial Q&A with an answer renderer, grounding disclosure, and suggestion chips.",
     steps: [
       ["Open SIA drawer", "Clicking the floating SIA launcher opens the slide-out SiaPanel managed by SiaLauncherContext."],
       ["Display suggestions", "SiaSuggestions renders context-aware prompt chips ('How much did I spend this month?')."],
       ["Send message", "useSiaAskMutation POSTs the question and active session ID to /sia/ask with Bearer token."],
-      ["Grounded retrieval", "Backend aggregates user financial records and constructs grounded prompt for the LLM."],
-      ["Stream response", "Answer streams back to client, rendered via siaAnswerRenderer with markdown, tables, and code formatting."],
+      ["Ground the answer", "The backend can resolve supported questions from financial facts before using a provider."],
+      ["Render the response", "The panel receives an answer, grounding and session ID together and updates the conversation."],
       ["Show grounding disclosure", "SiaGroundingDisclosure indicates which dates and financial categories grounded the answer."]
+    ]
+  },
+  {
+    id: "sia-access",
+    category: "SIA assistant",
+    name: "Check SIA availability",
+    purpose: "Separate runtime readiness, user preferences and summary consent.",
+    steps: [
+      ["Check", "GET /sia/status tells the panel which capabilities are configured."],
+      ["Read preference", "GET /sia/preferences returns whether the user has enabled the assistant."],
+      ["Update", "PUT /sia/preferences changes assistant access. Monthly summary consent has its own endpoint."],
+      ["Handle unavailability", "A ready status can still be followed by a failed provider request. Keep the draft available for review."]
     ]
   },
   {
@@ -738,7 +858,7 @@ const workflows = [
       ["Start new chat", "Clicking 'New Chat' clears active session state and resets the drawer to initial suggestion prompts."],
       ["Delete session", "useSiaDeleteSessionMutation sends DELETE /sia/sessions/:id and invalidates the session list."],
       ["Clear all history", "useDeleteSiaHistoryMutation wipes all stored SIA conversations across devices."],
-      ["Preferences route", "/sia-settings allows users to toggle SIA availability and voice playback preferences."]
+      ["Manage access", "GET /sia/preferences reads the enabled setting. PUT /sia/preferences changes it."]
     ]
   },
   {
@@ -749,9 +869,21 @@ const workflows = [
     steps: [
       ["Request microphone", "User clicks voice button; useSiaVoiceRecorder prompts for microphone access via getUserMedia."],
       ["Record with visualizer", "Audio is recorded via Web Audio API; live waveform meters visualize audio volume levels."],
-      ["Transcribe audio", "Recorded audio blob is sent to POST /sia/transcribe, returning text transcribed by Whisper."],
+      ["Transcribe audio", "POST /sia/transcriptions accepts the recorded audio and returns text for review."],
       ["Insert transcript", "Transcribed text inserts directly into SIA's chat input or prefill fields via siaTranscriptInsertion."],
       ["Listen-aloud playback", "SiaSpeakButton uses browser speech synthesis to read SIA's response aloud to the user."]
+    ]
+  },
+  {
+    id: "quick-add",
+    category: "SIA assistant",
+    name: "Turn text into an expense draft",
+    purpose: "Check the parsed values before any financial write.",
+    steps: [
+      ["Describe", "Type a purchase or review a voice transcript."],
+      ["Parse", "POST /sia/parse-expense returns suggested fields for the add form."],
+      ["Review", "Confirm the merchant, amount, date and category. Correct any missing or mistaken values."],
+      ["Save", "Submit the ordinary expense form to persist the reviewed transaction."]
     ]
   },
   {
@@ -763,7 +895,7 @@ const workflows = [
       ["Show permission modal", "App checks useWebPush; if unprompted, it presents the Notification Privacy modal."],
       ["Select privacy level", "User chooses whether lock-screen notification previews should show expense names and amounts."],
       ["Dynamic SDK load", "Accepting dynamically imports Firebase FCM SDK (firebase-push chunk), avoiding initial bundle weight."],
-      ["Register token", "FCM generates push token; POST /api/device-tokens registers token + platform: 'web'."],
+      ["Register token", "FCM generates push token; POST /api/device-token registers token + platform: 'web'."],
       ["Save privacy flag", "Privacy preference is saved to localStorage and sent in device token registration payload."],
       ["Receive push", "Service worker receives push events, displaying privacy-safe notification cards on lock screens."]
     ]
@@ -777,7 +909,7 @@ const workflows = [
       ["Detect platform", "useNativePush checks if window.Capacitor is defined and platform is native (iOS/Android)."],
       ["Request permissions", "Invokes Capacitor PushNotifications.requestPermissions() to obtain device notification authorization."],
       ["Listen for token", "Listens for 'registration' event, receiving APNS (iOS) or FCM (Android) device token."],
-      ["Register device", "POST /api/device-tokens sends token, platform: 'android' | 'ios', and user ID to backend."],
+      ["Register device", "POST /api/device-token sends token, platform: 'android' | 'ios', and user ID to backend."],
       ["Listen for clicks", "Attaches 'pushNotificationActionPerformed' listener to route user directly to recurring or budget screens."]
     ]
   },
@@ -789,7 +921,7 @@ const workflows = [
     steps: [
       ["Load preferences", "/notification-preferences loads user preferences via GET /api/notification-preferences."],
       ["Configure types", "Toggles for recurring expenses, ended recurring schedules, and category budget overspend alerts."],
-      ["Set preview level", "Select between device default, generic (private), or detailed (shows merchant name & amount) previews."],
+      ["Choose a preview", "Each type can follow the device setting, hide details or always show the detailed preview."],
       ["Configure quiet hours", "Configure quiet hours window (default 22:00 to 07:00) during which notifications are suppressed."],
       ["Save changes", "useSaveNotificationPreferencesMutation sends partial updates via PUT /api/notification-preferences."]
     ]

@@ -113,7 +113,7 @@
         <div class="architecture-board">
           <div class="board-topline">
             <span class="live-pill"><span></span> Browser runtime</span>
-            <span class="board-note">15 routes · 18 API modules · 28 query + 38 mutation hooks · 85 test suites · 5-minute cache</span>
+            <span class="board-note">15 routes · 18 API modules · 38 mutation hooks · 100 test suites · 5-minute default freshness</span>
           </div>
 
           <div class="architecture-flow" aria-label="Five-layer frontend architecture">
@@ -133,7 +133,7 @@
               <div class="layer-number">02</div>
               <span class="layer-type">Orchestration</span>
               <h3>Hooks & server state</h3>
-              <p>One QueryClient behind 28 query and 37 mutation hooks. Mutations decide which key families go stale; contexts carry insights and the SIA launcher.</p>
+              <p>One QueryClient serves the app. Calendar keys separate time periods, mutations refresh dependent views and contexts share insights and assistant state.</p>
               <div class="mini-tags">
                 <span>Queries</span><span>Mutations</span><span>Contexts</span>
               </div>
@@ -277,8 +277,8 @@
           </div>
           <p>
             Cache invalidation is the connection between a successful write and a trustworthy
-            dashboard. These are the dependency rules encoded by the mutation hooks—and the one
-            commit path where they stop short.
+            dashboard. Expense changes and imports refresh the financial views
+            that use those totals.
           </p>
         </div>
 
@@ -291,7 +291,7 @@
               </div>
               <div class="mutation-line" aria-hidden="true"></div>
               <div class="cache-targets">
-                <span>Expenses</span><span>Budgets</span><span>Reports</span><span>Charts</span><span>Paged rows pruned first (delete)</span>
+                <span>Expenses</span><span>Budgets</span><span>Reports</span><span>Charts</span><span>Income summaries · insights · receipts on delete</span>
               </div>
             </div>
             <div class="mutation-row">
@@ -321,7 +321,7 @@
               </div>
               <div class="mutation-line" aria-hidden="true"></div>
               <div class="cache-targets">
-                <span>Month written from response</span><span>Month invalidated on error</span><span>Also under budgets</span>
+                <span>Same-day summary</span><span>Refresh on date mismatch</span><span>Also under budgets</span>
               </div>
             </div>
             <div class="mutation-row">
@@ -331,7 +331,7 @@
               </div>
               <div class="mutation-line" aria-hidden="true"></div>
               <div class="cache-targets">
-                <span>Optimistic + rollback</span><span>Expenses</span><span>Recurring</span><span>Not budgets, reports, charts</span>
+                <span>Optimistic + rollback</span><span>Expenses</span><span>Recurring</span><span>Posted expenses refresh totals</span>
               </div>
             </div>
             <div class="mutation-row">
@@ -371,7 +371,7 @@
               </div>
               <div class="mutation-line gap-line" aria-hidden="true"></div>
               <div class="cache-targets">
-                <span>Import session</span><span>Import list</span><span class="gap-chip">Expenses not invalidated</span><span class="gap-chip">Budgets not invalidated</span><span class="gap-chip">Reports not invalidated</span><span class="gap-chip">Charts not invalidated</span>
+                <span>Import session</span><span>Import list</span><span class="gap-chip">Expenses</span><span class="gap-chip">Budgets</span><span class="gap-chip">Reports</span><span class="gap-chip">Charts · income summary and insights</span>
               </div>
             </div>
             <div class="mutation-row">
@@ -401,7 +401,7 @@
             <h3>The cache key is the data address</h3>
             <code>["expenses", "list", filters]</code>
             <code>["budgets", "category", "2026-10"]</code>
-            <code>["income", "summary", period]</code>
+            <code>["income", "summary", period, start]</code>
             <code>["charts", "bar", filters]</code>
             <p>
               Different filters get separate entries, and a mutation invalidates a whole family
@@ -413,7 +413,7 @@
               <div><dt>Retained for</dt><dd>30 minutes</dd></div>
               <div><dt>Query retries</dt><dd>1</dd></div>
               <div><dt>Mutation retries</dt><dd>0</dd></div>
-              <div><dt>Refetch on focus</dt><dd>Off</dd></div>
+              <div><dt>Refetch on focus</dt><dd>Financial queries opt in</dd></div>
               <div><dt>Export poll</dt><dd>3 s while pending</dd></div>
             </dl>
           </aside>
@@ -563,19 +563,19 @@
               <span class="boundary-accent-line" style="background: var(--orange);" aria-hidden="true"></span>
               <h3>Active Limits & Maintenance</h3>
             </div>
-            <p class="boundary-category-desc">Current code-level limitations, UI timing gaps, unmount races, and legacy maintenance notes confirmed in the source.</p>
+            <p class="boundary-category-desc">These cases affect how users review suggestions, retry a request or return to a page after midnight.</p>
           </div>
 
           <div class="boundary-grid">
             <article>
               <span class="boundary-state caution-state">Current limit</span>
-              <h3>The save-rule prompt never appears</h3>
-              <p>After a corrected-category submit, AddExpense sets the prompt and then navigates away in the same step, which unmounts it. Verified with a real router. The repository's tests mock useNavigate and miss it. Rules can still be saved from the abstained-suggestion banner or /rules.</p>
+              <h3>Saving merchant rules is optional</h3>
+              <p>A category correction can prompt the user to save a rule after the expense is recorded. The parent screen keeps the prompt available after navigation.</p>
             </article>
             <article>
               <span class="boundary-state caution-state">Current limit</span>
-              <h3>Saved-rule hits display as 1%</h3>
-              <p>The backend returns confidence 1 for a rule match while model confidence is 0 to 100. The badge prints a number followed by a percent sign, so a rule shows 'ML confidence · 1%'. Verified by rendering the form.</p>
+              <h3>A saved rule takes priority</h3>
+              <p>A matching merchant rule bypasses the model. The form labels the saved rule separately from prediction confidence and preserves manual choices.</p>
             </article>
             <article>
               <span class="boundary-state caution-state">Current limit</span>
@@ -584,8 +584,8 @@
             </article>
             <article>
               <span class="boundary-state caution-state">Current limit</span>
-              <h3>Import commit leaves caches stale</h3>
-              <p>The backend creates the expenses and recalculates budgets and reports, but the hook invalidates only the import session and list. Expense, budget, report, chart, and income screens can show old data until the 5-minute stale time passes. Verified with a real QueryClient.</p>
+              <h3>A lost import response needs a refresh</h3>
+              <p>An interrupted commit may already have created expenses. The client refreshes affected views when the result is uncertain. A confirmed zero-row commit skips that extra work.</p>
             </article>
             <article>
               <span class="boundary-state caution-state">Current limit</span>
@@ -609,8 +609,8 @@
             </article>
             <article>
               <span class="boundary-state caution-state">Maintenance</span>
-              <h3>Dead, hidden, and leftover code</h3>
-              <p>UpcomingRecurring takes no props, so the onEditExpense wiring above it does nothing. SpendingForecast and OverallInsight render with hide=true, hooks/useBudget.js and hooks/useExpense.js are empty, getRecurringIcon is duplicated across the two recurring screens, and AddExpense still console.logs each ML prediction and prediction error.</p>
+              <h3>Receipt dates can be missing</h3>
+              <p>A receipt with a readable date keeps its original search window. When OCR cannot supply a date, the window advances with the UTC day.</p>
             </article>
             <article>
               <span class="boundary-state caution-state">Maintenance</span>
@@ -638,7 +638,7 @@
             </article>
             <article>
               <span class="boundary-state resolved-state">Resolved in 9a43723</span>
-              <h3>Smart expense matching links receipts automatically</h3>
+              <h3>Receipt matching suggests candidates for review</h3>
               <p>ReceiptDetail searches past transactions across a 60-day window ([-45d, +14d]), scoring candidates on exact amount, merchant similarity, and date proximity. Users pick high-confidence matches from a dropdown or search manually, replacing raw ID entry.</p>
             </article>
             <article>
